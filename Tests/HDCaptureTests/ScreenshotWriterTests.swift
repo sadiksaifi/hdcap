@@ -5,14 +5,25 @@ import Metal
 import Testing
 @testable import HDCapture
 
+@Test func screenshotReadinessUsesArrivalTimeOfFirstUsableFrame() throws {
+    let frame = ScreenshotFrame()
+    let start = ContinuousClock.now
+    frame.receive(try testSample(index: 0), at: start)
+    frame.receive(try testSample(index: 1), at: start + .milliseconds(105))
+    frame.receive(try testSample(index: 2), at: start + .milliseconds(120))
+    #expect(!frame.isReady(by: start + .milliseconds(100)))
+    #expect(frame.isReady(by: start + .milliseconds(105)))
+    #expect(frame.isReady(by: start + .milliseconds(110)))
+}
+
 @Test func screenshotSkipsReplayedStartupFrameAndKeepsLatest() throws {
     let frame = ScreenshotFrame()
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
     defer { try? FileManager.default.removeItem(at: url) }
     frame.receive(try testSample(index: 0))
-    #expect(!frame.isReady)
+    #expect(!frame.isReady(by: .now))
     frame.receive(try testSample(index: 1))
-    #expect(frame.isReady)
+    #expect(frame.isReady(by: .now))
     // Only the final frame has a bright center.
     frame.receive(try testSample(index: 9))
     _ = try frame.write(to: url, overwrite: false, outputSize: nil)

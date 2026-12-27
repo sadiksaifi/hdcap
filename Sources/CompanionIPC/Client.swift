@@ -48,6 +48,10 @@ public final class CompanionSession: Sendable {
             throw Self.incompatible("The hdcap companion does not support \(request.capability).",
                                     details: ["companionVersion": welcome.companionVersion])
         }
+        if case .screenshot = request, !welcome.capabilities.contains(CompanionRequest.screenshotStartupCapability) {
+            throw Self.incompatible("The hdcap companion cannot skip the first screenshot frame.",
+                                    details: ["companionVersion": welcome.companionVersion])
+        }
         try channel.send(ClientMessage.request(request))
         if let within { channel.limitDeadline(to: .now + within) }
         let channel = channel

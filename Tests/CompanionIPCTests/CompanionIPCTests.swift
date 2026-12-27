@@ -65,6 +65,7 @@ private func expectError(_ code: String, _ operation: () async throws -> Void) a
     #expect(session.welcome.protocolVersion == CompanionProtocol.version)
     #expect(session.welcome.companionVersion == "1.2.3")
     #expect(session.welcome.capabilities.contains("output-size"))
+    #expect(session.welcome.capabilities.contains("skip-first-screenshot-frame"))
     let result = try await session.send(.authorize(prompt: false))
     guard case .authorization(let status) = result else { Issue.record("Unexpected \(result)"); return }
     #expect(status == .denied)
@@ -84,19 +85,23 @@ private func expectError(_ code: String, _ operation: () async throws -> Void) a
     #expect(error.code == "companion_incompatible")
 }
 
-@Test(arguments: [false, true])
-func rejectsMissingCommandOrOutputSizeCapability(supportsScreenshot: Bool) async throws {
+@Test(arguments: [
+    (["authorize"], false),
+    (["screenshot"], false),
+    (["screenshot", "skip-first-screenshot-frame"], true),
+])
+func rejectsMissingScreenshotCapabilities(capabilities: [String], resize: Bool) async throws {
     let socket = socketURL()
     let listener = try MessageListener(socket: socket)
     Thread.detachNewThread {
         guard let channel = try? listener.accept() else { return }
         _ = try? channel.receive(ClientMessage.self)
         try? channel.send(CompanionMessage.welcome(protocolVersion: CompanionProtocol.version, companionVersion: "1.0.0",
-                                                   capabilities: supportsScreenshot ? ["screenshot"] : ["authorize"]))
+                                                   capabilities: capabilities))
         _ = try? channel.receive(ClientMessage.self)
     }
     let session = try await CompanionSession.connect(socket: socket, clientVersion: "1.0.0")
-    let request = job(outputSize: supportsScreenshot ? Resolution(width: 1024, height: 600) : nil)
+    let request = job(outputSize: resize ? Resolution(width: 1024, height: 600) : nil)
     await expectError("companion_incompatible") {
         _ = try await session.run(request, stopSignal: { nil }, onNotice: { _ in }, onGraceful: {})
     }

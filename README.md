@@ -72,7 +72,7 @@ Setup downloads a small companion app, checks its checksum and signature, instal
 
 HDCap has no window or Dock icon. It starts when a command needs it and quits after a minute without one. It adds no login item.
 
-Homebrew and curl install only the CLI. The companion is ad-hoc signed and not notarized, so macOS treats each new version as a new app and asks for camera access again after setup updates it. Set `HDCAP_CAPTURE=direct` to capture in the calling process instead.
+Homebrew and curl install only the CLI. After upgrading from v0.1.1, run `hdcap setup` again to use screenshots or `--output-size` through the companion. The companion is ad-hoc signed and not notarized, so macOS treats each new version as a new app and asks for camera access again after setup updates it. Set `HDCAP_CAPTURE=direct` to capture in the calling process instead.
 
 Releases use [Tagsmith](https://tagsmith.site/): `npx tagsmith@latest`.
 
