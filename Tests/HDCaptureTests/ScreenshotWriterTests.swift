@@ -5,6 +5,25 @@ import Metal
 import Testing
 @testable import HDCapture
 
+@Test func screenshotSkipsReplayedStartupFrameAndKeepsLatest() throws {
+    let frame = ScreenshotFrame()
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+    defer { try? FileManager.default.removeItem(at: url) }
+    frame.receive(try testSample(index: 0))
+    #expect(!frame.isReady)
+    frame.receive(try testSample(index: 1))
+    #expect(frame.isReady)
+    // Only the final frame has a bright center.
+    frame.receive(try testSample(index: 9))
+    _ = try frame.write(to: url, overwrite: false, outputSize: nil)
+    let image = try #require(CIImage(contentsOf: url))
+    var rgba = [UInt8](repeating: 0, count: 4)
+    CIContext().render(image, toBitmap: &rgba, rowBytes: 4,
+                       bounds: CGRect(x: 160, y: 120, width: 1, height: 1),
+                       format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+    #expect(rgba[0] > 180)
+}
+
 @Test func screenshotPreservesTransformedFrameAndProtectsExistingFile() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

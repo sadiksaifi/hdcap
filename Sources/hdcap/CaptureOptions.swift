@@ -34,7 +34,7 @@ struct CaptureOptions: ParsableArguments {
     @Option(help: "Flip after rotation: none, horizontal, vertical, or both.")
     var flip: Flip = .none
 
-    @Option(help: "Seconds to wait for the first frame.")
+    @Option(help: "Seconds to wait for usable video. Screenshots skip the first frame.")
     var timeout: Double = 10
 
     @Flag(help: "Fail if camera permission requires a system prompt.")

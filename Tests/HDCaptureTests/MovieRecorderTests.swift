@@ -92,7 +92,7 @@ func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec, outputSize: Resolu
     #expect(try Data(contentsOf: url) != previous)
 }
 
-private func testSample(index: Int) throws -> CMSampleBuffer {
+func testSample(index: Int) throws -> CMSampleBuffer {
     var buffer: CVPixelBuffer?
     let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
     #expect(CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
