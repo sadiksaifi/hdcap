@@ -89,6 +89,8 @@ class CLIContract(unittest.TestCase):
                     with connection.makefile("rwb") as stream:
                         self.assertIn("hello", json.loads(stream.readline()))
                         capabilities = ["view", "record", "screenshot"]
+                        if "screenshot" in args:
+                            capabilities.append("skip-first-screenshot-frame")
                         if "--output-size" in args:
                             capabilities.append("output-size")
                         welcome = {"protocolVersion": 1, "companionVersion": "1.0.0", "capabilities": capabilities}

@@ -52,6 +52,12 @@ HDCap scales the entire frame after rotation and flips. A different aspect ratio
 
 In JSON, `capture.outputWidth` and `capture.outputHeight` still describe the rotated capture buffers. Check `image.width` and `image.height` for a PNG, `movie.resolution` for a recording, or `outputSize` for the requested preview size when supplied.
 
+## Troubleshooting capture
+
+Some USB cards replay the previous session's last image when capture starts. `screenshot` skips the first frame and saves the latest frame received before capture stops. Allow enough time for at least two frames when setting `--timeout`, especially at low frame rates.
+
+If bright shades merge into white, try setting the HDMI source's RGB range to **Limited (16–235)** and compare a grayscale ramp. On a MacroSilicon USB Video card, this separated all 16 test shades. Restore the previous setting if the change makes black look gray. HDCap cannot recover shades that already have identical values in the incoming video.
+
 ## Capture from background tools
 
 macOS grants camera access per app. Run hdcap from Terminal and Terminal gets the prompt. Run it from a background server or an AI agent, and macOS may refuse to show a prompt at all, so capture fails with `permission_required`.
@@ -66,7 +72,7 @@ Setup downloads a small companion app, checks its checksum and signature, instal
 
 HDCap has no window or Dock icon. It starts when a command needs it and quits after a minute without one. It adds no login item.
 
-Homebrew and curl install only the CLI. The companion is ad-hoc signed and not notarized, so macOS treats each new version as a new app and asks for camera access again after setup updates it. Set `HDCAP_CAPTURE=direct` to capture in the calling process instead.
+Homebrew and curl install only the CLI. After upgrading from v0.1.1, run `hdcap setup` again to use screenshots or `--output-size` through the companion. The companion is ad-hoc signed and not notarized, so macOS treats each new version as a new app and asks for camera access again after setup updates it. Set `HDCAP_CAPTURE=direct` to capture in the calling process instead.
 
 Releases use [Tagsmith](https://tagsmith.site/): `npx tagsmith@latest`.
 

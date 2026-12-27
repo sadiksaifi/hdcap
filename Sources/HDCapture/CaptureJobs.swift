@@ -118,7 +118,8 @@ public struct ScreenshotJob: CaptureJob {
         let engine = try await makeEngine(capture)
         defer { engine.stop() }
         let frame = ScreenshotFrame()
-        try await start(engine, timeout: capture.timeout, host: host) { frame.receive($0) }
+        try await start(engine, timeout: capture.timeout, host: host,
+                        frameHandler: { frame.receive($0) }, ready: frame.isReady)
         if let signal = host.stopSignal { throw CaptureError.interrupted(signal: signal, "Screenshot was interrupted.") }
         engine.stop()
         let url = URL(fileURLWithPath: path)
@@ -186,19 +187,22 @@ private func makeEngine(_ request: CaptureRequest) async throws -> CaptureEngine
 
 @MainActor
 private func start(_ engine: CaptureEngine, timeout: Double, host: any CaptureHost,
-                   frameHandler: (@Sendable (CMSampleBuffer) -> Void)? = nil) async throws {
-    let started = ContinuousClock.now
+                   frameHandler: (@Sendable (CMSampleBuffer) -> Void)? = nil,
+                   ready: ((ContinuousClock.Instant) -> Bool)? = nil) async throws {
+    let deadline = ContinuousClock.now + .seconds(timeout)
     let watchdog = Watchdog(seconds: timeout) {
         host.abandon(CaptureError("capture_timeout", "The capture session did not finish starting before the timeout."))
     }
     defer { watchdog.cancel() }
     try await Task.detached { try engine.start(frameHandler: frameHandler) }.value
     watchdog.cancel()
-    while !engine.statistics.firstFrameReceived {
+    while true {
+        let now = ContinuousClock.now
+        if ready?(deadline) ?? engine.statistics.firstFrameReceived { break }
         if let failure = engine.failure { throw failure }
         if let signal = host.stopSignal { throw CaptureError.interrupted(signal: signal) }
-        if ContinuousClock.now - started > .seconds(timeout) {
-            throw CaptureError("capture_timeout", "No video frame arrived before the timeout.")
+        if now >= deadline {
+            throw CaptureError("capture_timeout", "No usable video frame arrived before the timeout.")
         }
         try await Task.sleep(for: .milliseconds(20))
     }
@@ -223,12 +227,24 @@ private func wait(engine: CaptureEngine, host: any CaptureHost, duration: Double
     }
 }
 
-private final class ScreenshotFrame: @unchecked Sendable {
+final class ScreenshotFrame: @unchecked Sendable {
     private let lock = NSLock()
+    private var skippedFirst = false
+    private var firstUsableAt: ContinuousClock.Instant?
     private var sample: CMSampleBuffer?
 
-    func receive(_ sample: CMSampleBuffer) {
-        lock.withLock { if self.sample == nil { self.sample = sample } }
+    // A poll can run after the deadline even when the frame arrived on time.
+    func isReady(by deadline: ContinuousClock.Instant) -> Bool {
+        lock.withLock { firstUsableAt.map { $0 <= deadline } ?? false }
+    }
+
+    func receive(_ sample: CMSampleBuffer, at arrival: ContinuousClock.Instant = .now) {
+        lock.withLock {
+            // Some UVC cards replay the previous session's last image with a fresh timestamp.
+            guard skippedFirst else { skippedFirst = true; return }
+            if firstUsableAt == nil { firstUsableAt = arrival }
+            self.sample = sample
+        }
     }
 
     func write(to url: URL, overwrite: Bool, outputSize: Resolution?) throws -> ScreenshotResult {
