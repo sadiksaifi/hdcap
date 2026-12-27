@@ -88,7 +88,11 @@ class CLIContract(unittest.TestCase):
                     connection.settimeout(10)
                     with connection.makefile("rwb") as stream:
                         self.assertIn("hello", json.loads(stream.readline()))
-                        stream.write(b'{"welcome":{"protocolVersion":1,"companionVersion":"1.0.0","capabilities":["view","record","screenshot","output-size"]}}\n')
+                        capabilities = ["view", "record", "screenshot"]
+                        if "--output-size" in args:
+                            capabilities.append("output-size")
+                        welcome = {"protocolVersion": 1, "companionVersion": "1.0.0", "capabilities": capabilities}
+                        stream.write(json.dumps({"welcome": welcome}).encode() + b"\n")
                         stream.flush()
                         request_line = stream.readline()
                         self.assertTrue(request_line, "CLI disconnected before sending the capture request")

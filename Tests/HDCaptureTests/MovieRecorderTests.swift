@@ -45,7 +45,15 @@ func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec, outputSize: Resolu
         brightness.append(pixels.withUnsafeBuffer { buffer in
             CVPixelBufferLockBaseAddress(buffer, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-            return CVPixelBufferGetBaseAddress(buffer)!.load(as: UInt8.self)
+            let base = CVPixelBufferGetBaseAddress(buffer)!
+            let stride = CVPixelBufferGetBytesPerRow(buffer)
+            func brightness(at y: Int) -> UInt8 {
+                base.load(fromByteOffset: y * stride + 4 * 4, as: UInt8.self)
+            }
+            // A crop loses these bands and aspect-fit adds black bars at this column.
+            #expect(brightness(at: 4) > 220)
+            #expect(brightness(at: expected.height - 5) < 10)
+            return brightness(at: expected.height / 2)
         })
     }
     #expect(reader.status == .completed)
@@ -95,6 +103,11 @@ private func testSample(index: Int) throws -> CMSampleBuffer {
         let base = try #require(CVPixelBufferGetBaseAddressOfPlane(pixels, plane))
         memset(base, plane == 0 ? Int32(32 + index * 20) : 128,
                CVPixelBufferGetBytesPerRowOfPlane(pixels, plane) * CVPixelBufferGetHeightOfPlane(pixels, plane))
+        if plane == 0 {
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(pixels, plane)
+            memset(base, 235, 16 * stride)
+            memset(base.advanced(by: (240 - 16) * stride), 16, 16 * stride)
+        }
     }
     CVPixelBufferUnlockBaseAddress(pixels, [])
     var description: CMVideoFormatDescription?
