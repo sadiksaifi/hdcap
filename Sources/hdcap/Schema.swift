@@ -66,7 +66,9 @@ struct Schema: ParsableCommand {
           "firstFrameReceived": {"type": "boolean"}, "elapsedSeconds": {"type": "number", "minimum": 0}, "iosurfaceBacked": {"type": "boolean"},
           "pixelFormat": {"type": "string"}, "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}
         }},
+        "size": {"type": "object", "required": ["width", "height"], "properties": {"width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}}},
         "view": {"type": "object", "required": ["capture", "statistics", "stoppedBy"], "properties": {
+          "outputSize": {"$ref": "#/$defs/size", "description": "Requested preview content size in points, before screen fitting or manual resizing."},
           "capture": {"$ref": "#/$defs/capture"}, "statistics": {"$ref": "#/$defs/statistics"}, "stoppedBy": {"enum": ["duration", "window_closed", "sigint", "sigterm"]}
         }},
         "record": {"type": "object", "required": ["capture", "statistics", "stoppedBy", "movie"], "properties": {
@@ -74,7 +76,7 @@ struct Schema: ParsableCommand {
           "movie": {"type": "object", "required": ["path", "codec", "hardwareRequired", "framesWritten", "framesDropped", "duration", "sizeBytes", "resolution", "frameRate"], "properties": {
             "path": {"type": "string"}, "codec": {"enum": ["h264", "hevc"]}, "hardwareRequired": {"const": true}, "framesWritten": {"type": "integer", "minimum": 1},
             "framesDropped": {"type": "integer", "minimum": 0}, "duration": {"type": "number", "minimum": 0}, "sizeBytes": {"type": "integer", "minimum": 1}, "frameRate": {"$ref": "#/$defs/frameRate"},
-            "resolution": {"type": "object", "required": ["width", "height"], "properties": {"width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}}}
+            "resolution": {"$ref": "#/$defs/size"}
           }}
         }},
         "screenshot": {"type": "object", "required": ["capture", "statistics", "image"], "properties": {

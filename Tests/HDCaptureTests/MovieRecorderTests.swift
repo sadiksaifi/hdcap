@@ -3,13 +3,13 @@ import CoreVideo
 import Testing
 @testable import HDCapture
 
-@Test(arguments: VideoCodec.allCases)
-func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec) async throws {
+@Test(arguments: VideoCodec.allCases, [nil, Resolution(width: 256, height: 150)])
+func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec, outputSize: Resolution?) async throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
     defer { try? FileManager.default.removeItem(at: url) }
     let recorder = try MovieRecorder(options: RecordingOptions(
         url: url, codec: codec, resolution: Resolution(width: 320, height: 240),
-        frameRate: FrameRate(numerator: 30, denominator: 1)
+        frameRate: FrameRate(numerator: 30, denominator: 1), outputSize: outputSize
     ))
     for index in 0..<6 {
         let sample = try testSample(index: index)
@@ -27,7 +27,10 @@ func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec) async throws {
     let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
     let format = try #require(try await track.load(.formatDescriptions).first)
     #expect(CMFormatDescriptionGetMediaSubType(format) == (codec == .h264 ? kCMVideoCodecType_H264 : kCMVideoCodecType_HEVC))
-    #expect(CMVideoFormatDescriptionGetDimensions(format).width == 320)
+    let expected = outputSize ?? Resolution(width: 320, height: 240)
+    #expect(result.resolution == expected)
+    #expect(CMVideoFormatDescriptionGetDimensions(format).width == expected.width)
+    #expect(CMVideoFormatDescriptionGetDimensions(format).height == expected.height)
     let reader = try AVAssetReader(asset: asset)
     let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,

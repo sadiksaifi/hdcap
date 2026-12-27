@@ -80,6 +80,10 @@ public final class CompanionSession: Sendable {
     public func run<Job: CompanionJob>(_ job: Job, stopSignal: @escaping @Sendable () -> Int32?,
                                        onNotice: @escaping @Sendable (String) -> Void,
                                        onGraceful: @escaping @Sendable () -> Void) async throws -> Job.Result {
+        if job.capture.outputSize != nil, !welcome.capabilities.contains(CompanionRequest.outputSizeCapability) {
+            throw Self.incompatible("The hdcap companion does not support --output-size.",
+                                    details: ["companionVersion": welcome.companionVersion])
+        }
         let result = try await send(job.request, within: job.replyWithin, stopSignal: stopSignal, onNotice: onNotice, onGraceful: onGraceful)
         guard let value = Job.result(from: result) else {
             throw CaptureError("companion_protocol_error", "The hdcap companion returned a result for a different command.")

@@ -22,6 +22,9 @@ struct CaptureOptions: ParsableArguments {
     @Option(help: "Capture resolution as WIDTHxHEIGHT, for example 1280x720.")
     var resolution: String
 
+    @Option(help: "Scale the full frame after rotation and flips to WIDTHxHEIGHT (preview points or file pixels). Overrides the aspect ratio.")
+    var outputSize: String?
+
     @Option(help: "Frame rate, for example 60, 59.94, or 60000/1001.")
     var fps: String
 
@@ -45,11 +48,17 @@ struct CaptureOptions: ParsableArguments {
         guard timeout.isFinite, timeout > 0, timeout <= Double(Int64.max) / 1_000_000_000 else {
             throw CaptureError("invalid_timeout", "Timeout must be a positive, representable number of seconds.")
         }
+        let size = try outputSize.map { value in
+            guard let size = try? Resolution(value) else {
+                throw CaptureError("invalid_output_size", "--output-size must be WIDTHxHEIGHT with each dimension between 1 and 16384.")
+            }
+            return size
+        }
         return try CaptureRequest(
             deviceName: selection.device, deviceID: selection.deviceID,
             resolution: Resolution(resolution), frameRate: FrameRate(fps),
             transform: VideoTransform(rotation: rotate, flip: flip),
-            timeout: timeout, noInput: noInput
+            timeout: timeout, noInput: noInput, outputSize: size
         )
     }
 }

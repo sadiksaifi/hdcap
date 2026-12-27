@@ -14,15 +14,18 @@ public struct RecordingOptions: Sendable {
     public let url: URL
     public let codec: VideoCodec
     public let resolution: Resolution
+    public let outputSize: Resolution
     public let frameRate: FrameRate
     public let bitrate: Int?
     public let overwrite: Bool
 
     public init(url: URL, codec: VideoCodec = .h264, resolution: Resolution,
-                frameRate: FrameRate, bitrate: Int? = nil, overwrite: Bool = false) {
+                frameRate: FrameRate, bitrate: Int? = nil, overwrite: Bool = false,
+                outputSize: Resolution? = nil) {
         self.url = url
         self.codec = codec
         self.resolution = resolution
+        self.outputSize = outputSize ?? resolution
         self.frameRate = frameRate
         self.bitrate = bitrate
         self.overwrite = overwrite
@@ -65,8 +68,8 @@ public final class MovieRecorder: @unchecked Sendable {
     }
 
     public init(options: RecordingOptions) throws {
-        guard options.resolution.width > 0, options.resolution.height > 0,
-              options.resolution.width % 2 == 0, options.resolution.height % 2 == 0,
+        guard options.outputSize.width > 0, options.outputSize.height > 0,
+              options.outputSize.width % 2 == 0, options.outputSize.height % 2 == 0,
               options.frameRate.numerator > 0, options.frameRate.denominator > 0,
               options.bitrate.map({ $0 > 0 }) ?? true else {
             throw CaptureError("invalid_recording_options", "Recording requires positive even dimensions, a positive frame rate, and a positive bitrate.")
@@ -95,15 +98,19 @@ public final class MovieRecorder: @unchecked Sendable {
                 AVVideoAllowFrameReorderingKey: false,
             ]
             if let bitrate = options.bitrate { compression[AVVideoAverageBitRateKey] = bitrate }
-            let settings: [String: any Sendable] = [
+            var settings: [String: any Sendable] = [
                 AVVideoCodecKey: options.codec.avCodec.rawValue,
-                AVVideoWidthKey: options.resolution.width,
-                AVVideoHeightKey: options.resolution.height,
+                AVVideoWidthKey: options.outputSize.width,
+                AVVideoHeightKey: options.outputSize.height,
                 AVVideoCompressionPropertiesKey: compression,
                 AVVideoEncoderSpecificationKey: [
                     kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder as String: true,
                 ],
             ]
+            if options.outputSize != options.resolution {
+                // Let AVFoundation scale native buffers as part of encoding, without a second frame queue.
+                settings[AVVideoScalingModeKey] = AVVideoScalingModeResize
+            }
             guard writer.canApply(outputSettings: settings, forMediaType: .video) else {
                 throw CaptureError("unsupported_recording", "The requested recording settings are not supported.")
             }
@@ -127,7 +134,7 @@ public final class MovieRecorder: @unchecked Sendable {
                 }
                 guard CVPixelBufferGetWidth(pixels) == options.resolution.width,
                       CVPixelBufferGetHeight(pixels) == options.resolution.height else {
-                    throw CaptureError("unexpected_frame_size", "The captured frame dimensions do not match the recording dimensions.")
+                    throw CaptureError("unexpected_frame_size", "The captured frame dimensions do not match the expected input dimensions.")
                 }
                 let format = CVPixelBufferGetPixelFormatType(pixels)
                 guard format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
@@ -194,7 +201,7 @@ public final class MovieRecorder: @unchecked Sendable {
             return RecordingResult(path: options.url.path, codec: options.codec, hardwareRequired: true,
                                    framesWritten: snapshot.written, framesDropped: snapshot.dropped,
                                    duration: snapshot.duration, sizeBytes: (attributes[.size] as? NSNumber)?.int64Value ?? 0,
-                                   resolution: options.resolution, frameRate: options.frameRate)
+                                   resolution: options.outputSize, frameRate: options.frameRate)
         } catch {
             throw Self.recordingError(error, partialURL: temporaryURL)
         }

@@ -37,6 +37,21 @@ Installs to `~/.local/bin`.
 
 Add `--json` for machine-readable results. Start with `hdcap --help` for options and `just` for development tasks.
 
+## Set the output size
+
+Use `--resolution` and `--fps` to select a mode the capture card supports. If the card stretches a 1024×600 source to fill a 1280×720 frame, restore its proportions with `--output-size`:
+
+```sh
+hdcap view --device "USB Video" --resolution 1280x720 --fps 60 --rotate 180 --output-size 1024x600
+```
+
+HDCap scales the entire frame after rotation and flips. A different aspect ratio changes the image proportions. Omit the option to keep the captured proportions.
+
+- `view` starts with the requested content size in macOS points, scaled down if needed to fit the screen. Resizing keeps that aspect ratio and lasts only until you close the preview.
+- `screenshot` and `record` save the requested pixel dimensions. Recordings require even dimensions.
+
+In JSON, `capture.outputWidth` and `capture.outputHeight` still describe the rotated capture buffers. Check `image.width` and `image.height` for a PNG, `movie.resolution` for a recording, or `outputSize` for the requested preview size when supplied.
+
 ## Capture from background tools
 
 macOS grants camera access per app. Run hdcap from Terminal and Terminal gets the prompt. Run it from a background server or an AI agent, and macOS may refuse to show a prompt at all, so capture fails with `permission_required`.
