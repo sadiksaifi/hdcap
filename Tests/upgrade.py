@@ -14,6 +14,8 @@ BINARY = pathlib.Path(sys.argv.pop(1) if len(sys.argv) > 1 else ".build/debug/hd
 
 class UpgradeContract(unittest.TestCase):
     def test_homebrew_uses_owning_prefix_and_never_replaces_directly(self):
+        current = subprocess.check_output([str(BINARY), "--version"], text=True, timeout=5).strip()
+        latest = f"{int(current.split('.')[0]) + 1}.0.0"
         for failure in ("", "update", "upgrade", "missing"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory(prefix="hdcap brew ") as directory:
                 prefix = pathlib.Path(directory)
@@ -23,7 +25,7 @@ class UpgradeContract(unittest.TestCase):
                 original = executable.read_bytes()
                 (prefix / "bin").mkdir()
                 linked = prefix / "bin/hdcap"
-                linked.write_text("#!/bin/sh\nprintf '0.2.0\\n'\n")
+                linked.write_text(f"#!/bin/sh\nprintf '{latest}\\n'\n")
                 linked.chmod(0o755)
                 brew = prefix / "bin/brew"
                 if failure != "missing":
@@ -41,7 +43,8 @@ class UpgradeContract(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     data = json.loads(result.stdout)["data"]
                     self.assertEqual(data["method"], "homebrew")
-                    self.assertEqual(data["version"], "0.2.0")
+                    self.assertEqual(data["previousVersion"], current)
+                    self.assertEqual(data["version"], latest)
                     self.assertTrue(data["updated"])
                     self.assertEqual(result.stderr, "")
                 self.assertEqual(executable.read_bytes(), original)
