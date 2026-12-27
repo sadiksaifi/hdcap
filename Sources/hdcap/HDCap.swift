@@ -97,6 +97,9 @@ struct Record: ParsableCommand {
 
     func run() throws {
         let request = try capture.request()
+        if let size = request.outputSize, !size.width.isMultiple(of: 2) || !size.height.isMultiple(of: 2) {
+            throw CaptureError("invalid_output_size", "Recording requires even width and height for --output-size.")
+        }
         let url = try outputURL(path, extensions: ["mp4", "mov"], overwrite: overwrite)
         let job = RecordJob(capture: request, path: url.path, codec: codec, bitrate: bitrate, duration: duration, overwrite: overwrite)
         MainActor.assumeIsolated {

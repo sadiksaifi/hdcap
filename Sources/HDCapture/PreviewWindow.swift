@@ -12,16 +12,17 @@ public final class PreviewWindow: NSObject, NSWindowDelegate {
 
     /// Attach the preview before starting the capture session.
     public init(session: AVCaptureSession, resolution: Resolution,
-                transform: VideoTransform, title: String) throws {
-        let size = NSSize(width: resolution.width, height: resolution.height)
+                transform: VideoTransform, title: String, outputSize: Resolution? = nil) throws {
+        let target = outputSize ?? resolution
+        let size = NSSize(width: target.width, height: target.height)
         let screenSize = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1280, height: 800)
-        let scale = min(1, screenSize.width * 0.85 / size.width,
-                        screenSize.height * 0.85 / size.height)
-        window = NSWindow(contentRect: NSRect(origin: .zero,
-                                             size: NSSize(width: size.width * scale,
-                                                          height: size.height * scale)),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                          backing: .buffered, defer: false)
+        let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+        let available = NSWindow.contentRect(forFrameRect: NSRect(origin: .zero, size: screenSize), styleMask: style)
+        let limit = outputSize == nil ? NSSize(width: screenSize.width * 0.85, height: screenSize.height * 0.85)
+                                      : available.size
+        let scale = min(1, limit.width / size.width, limit.height / size.height)
+        let frame = NSRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+        window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         preview = AVCaptureVideoPreviewLayer(session: session)
         super.init()
 
@@ -44,10 +45,11 @@ public final class PreviewWindow: NSObject, NSWindowDelegate {
 
         window.title = title
         window.isReleasedWhenClosed = false
+        window.isRestorable = false
         window.contentAspectRatio = size
         window.minSize = NSSize(width: 160, height: 120)
         window.delegate = self
-        let view = PreviewView(preview: preview, frame: NSRect(origin: .zero, size: size))
+        let view = PreviewView(preview: preview, frame: frame, aspect: outputSize == nil ? nil : size)
         window.contentView = view
         window.center()
     }
@@ -72,13 +74,15 @@ public final class PreviewWindow: NSObject, NSWindowDelegate {
 @MainActor
 private final class PreviewView: NSView {
     private let preview: AVCaptureVideoPreviewLayer
+    private let aspect: NSSize?
 
-    init(preview: AVCaptureVideoPreviewLayer, frame: NSRect) {
+    init(preview: AVCaptureVideoPreviewLayer, frame: NSRect, aspect: NSSize?) {
         self.preview = preview
+        self.aspect = aspect
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
-        preview.videoGravity = .resizeAspect
+        preview.videoGravity = aspect == nil ? .resizeAspect : .resize
         layer?.addSublayer(preview)
     }
 
@@ -88,7 +92,8 @@ private final class PreviewView: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        preview.frame = bounds
+        // Full screen can override the window's aspect constraint. Keep the corrected image centered.
+        preview.frame = aspect.map { AVMakeRect(aspectRatio: $0, insideRect: bounds) } ?? bounds
         CATransaction.commit()
     }
 }

@@ -46,7 +46,7 @@ import Testing
     #expect(result.width == 48)
     #expect(result.height == 64)
     #expect(result.bytes > 0)
-    let image = try #require(CIImage(contentsOf: destination))
+    var image = try #require(CIImage(contentsOf: destination))
     #expect(image.extent.size == CGSize(width: 48, height: 64))
 
     // These positions follow (x, y) -> (y, x), independently of the writer.
@@ -65,6 +65,12 @@ import Testing
         try ScreenshotWriter.write(sampleBuffer: sampleBuffer, to: destination)
     }
     #expect(try Data(contentsOf: destination) == original)
-    let replacement = try ScreenshotWriter.write(sampleBuffer: sampleBuffer, to: destination, overwrite: true)
-    #expect(replacement.bytes > 0)
+    let replacement = try ScreenshotWriter.write(sampleBuffer: sampleBuffer, to: destination, overwrite: true,
+                                                  outputSize: Resolution(width: 97, height: 32))
+    #expect(replacement.width == 97 && replacement.height == 32)
+    image = try #require(CIImage(contentsOf: destination))
+    #expect(image.extent.size == CGSize(width: 97, height: 32))
+    #expect(pixel(x: 8, y: 2) == [0, 0, 255, 255])
+    #expect(pixel(x: 95, y: 8) == [255, 0, 0, 255])
+    #expect(pixel(x: 95, y: 30) == [0, 255, 0, 255])
 }

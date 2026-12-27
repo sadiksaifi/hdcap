@@ -116,10 +116,12 @@ public struct CaptureRequest: Codable, Sendable {
     public let transform: VideoTransform
     public let timeout: Double
     public let noInput: Bool
+    /// Final presentation dimensions. The device and its sample buffers stay at native size.
+    public let outputSize: Resolution?
 
     public init(deviceName: String?, deviceID: String?, resolution: Resolution,
                 frameRate: FrameRate, transform: VideoTransform, timeout: Double = 10,
-                noInput: Bool = false) {
+                noInput: Bool = false, outputSize: Resolution? = nil) {
         self.deviceName = deviceName
         self.deviceID = deviceID
         self.resolution = resolution
@@ -127,5 +129,6 @@ public struct CaptureRequest: Codable, Sendable {
         self.transform = transform
         self.timeout = timeout
         self.noInput = noInput
+        self.outputSize = outputSize
     }
 }

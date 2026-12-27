@@ -34,7 +34,7 @@ public struct ViewJob: CaptureJob {
         let preview = try PreviewWindow(
             session: engine.session,
             resolution: Resolution(width: mode.outputWidth, height: mode.outputHeight),
-            transform: capture.transform, title: "hdcap: \(mode.device.name)"
+            transform: capture.transform, title: "hdcap: \(mode.device.name)", outputSize: capture.outputSize
         )
         defer { engine.stop(); preview.close() }
         preview.show()
@@ -44,7 +44,7 @@ public struct ViewJob: CaptureJob {
         let cleanup = Watchdog(seconds: 10) { host.abandon(CaptureError("cleanup_timeout", "The capture session did not stop within 10 seconds.")) }
         defer { cleanup.cancel() }
         engine.stop()
-        return ViewResult(capture: mode, statistics: engine.statistics, stoppedBy: reason)
+        return ViewResult(capture: mode, statistics: engine.statistics, stoppedBy: reason, outputSize: capture.outputSize)
     }
 }
 
@@ -73,7 +73,7 @@ public struct RecordJob: CaptureJob {
         let recorder = try MovieRecorder(options: RecordingOptions(
             url: url, codec: codec,
             resolution: Resolution(width: mode.outputWidth, height: mode.outputHeight),
-            frameRate: capture.frameRate, bitrate: bitrate, overwrite: overwrite
+            frameRate: capture.frameRate, bitrate: bitrate, overwrite: overwrite, outputSize: capture.outputSize
         ))
         do {
             try await start(engine, timeout: capture.timeout, host: host) { recorder.append($0) }
@@ -123,7 +123,9 @@ public struct ScreenshotJob: CaptureJob {
         engine.stop()
         let url = URL(fileURLWithPath: path)
         let overwrite = overwrite
-        let image = try await Task.detached { try frame.write(to: url, overwrite: overwrite) }.value
+        let image = try await Task.detached {
+            try frame.write(to: url, overwrite: overwrite, outputSize: capture.outputSize)
+        }.value
         return ScreenshotCompletion(capture: engine.selectedMode, image: image, statistics: engine.statistics)
     }
 }
@@ -132,6 +134,7 @@ public struct ViewResult: Codable, Sendable {
     public let capture: SelectedMode
     public let statistics: CaptureStatistics
     public let stoppedBy: String
+    public let outputSize: Resolution?
 }
 
 public struct RecordResult: Codable, Sendable {
@@ -228,10 +231,10 @@ private final class ScreenshotFrame: @unchecked Sendable {
         lock.withLock { if self.sample == nil { self.sample = sample } }
     }
 
-    func write(to url: URL, overwrite: Bool) throws -> ScreenshotResult {
+    func write(to url: URL, overwrite: Bool, outputSize: Resolution?) throws -> ScreenshotResult {
         guard let sample = lock.withLock({ self.sample }) else {
             throw CaptureError("capture_failed", "No screenshot frame is available.")
         }
-        return try ScreenshotWriter.write(sampleBuffer: sample, to: url, overwrite: overwrite)
+        return try ScreenshotWriter.write(sampleBuffer: sample, to: url, overwrite: overwrite, outputSize: outputSize)
     }
 }

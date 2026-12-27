@@ -34,9 +34,10 @@ private func socketURL() -> URL {
     URL(fileURLWithPath: "/tmp/hdcap-\(UUID().uuidString.prefix(8))/companion.sock")
 }
 
-private func job() -> ScreenshotJob {
+private func job(outputSize: Resolution? = nil) -> ScreenshotJob {
     ScreenshotJob(capture: CaptureRequest(deviceName: "Fake", deviceID: nil, resolution: Resolution(width: 640, height: 480),
-                                          frameRate: FrameRate(numerator: 30, denominator: 1), transform: try! VideoTransform()),
+                                          frameRate: FrameRate(numerator: 30, denominator: 1), transform: try! VideoTransform(),
+                                          outputSize: outputSize),
                   path: "/tmp/unused.png", overwrite: false)
 }
 
@@ -63,6 +64,7 @@ private func expectError(_ code: String, _ operation: () async throws -> Void) a
     let session = try await CompanionSession.connect(socket: socket, clientVersion: "9.9.9")
     #expect(session.welcome.protocolVersion == CompanionProtocol.version)
     #expect(session.welcome.companionVersion == "1.2.3")
+    #expect(session.welcome.capabilities.contains("output-size"))
     let result = try await session.send(.authorize(prompt: false))
     guard case .authorization(let status) = result else { Issue.record("Unexpected \(result)"); return }
     #expect(status == .denied)
@@ -82,17 +84,22 @@ private func expectError(_ code: String, _ operation: () async throws -> Void) a
     #expect(error.code == "companion_incompatible")
 }
 
-@Test func rejectsCommandsTheCompanionDoesNotAdvertise() async throws {
+@Test(arguments: [false, true])
+func rejectsMissingCommandOrOutputSizeCapability(supportsScreenshot: Bool) async throws {
     let socket = socketURL()
     let listener = try MessageListener(socket: socket)
     Thread.detachNewThread {
         guard let channel = try? listener.accept() else { return }
         _ = try? channel.receive(ClientMessage.self)
-        try? channel.send(CompanionMessage.welcome(protocolVersion: CompanionProtocol.version, companionVersion: "1.0.0", capabilities: ["authorize"]))
+        try? channel.send(CompanionMessage.welcome(protocolVersion: CompanionProtocol.version, companionVersion: "1.0.0",
+                                                   capabilities: supportsScreenshot ? ["screenshot"] : ["authorize"]))
         _ = try? channel.receive(ClientMessage.self)
     }
     let session = try await CompanionSession.connect(socket: socket, clientVersion: "1.0.0")
-    await expectError("companion_incompatible") { _ = try await session.send(.screenshot(job: job())) }
+    let request = job(outputSize: supportsScreenshot ? Resolution(width: 1024, height: 600) : nil)
+    await expectError("companion_incompatible") {
+        _ = try await session.run(request, stopSignal: { nil }, onNotice: { _ in }, onGraceful: {})
+    }
 }
 
 @Test func forwardsStopSignalsAndRejectsConcurrentCaptures() async throws {

@@ -3,13 +3,13 @@ import CoreVideo
 import Testing
 @testable import HDCapture
 
-@Test(arguments: VideoCodec.allCases)
-func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec) async throws {
+@Test(arguments: VideoCodec.allCases, [nil, Resolution(width: 256, height: 150)])
+func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec, outputSize: Resolution?) async throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
     defer { try? FileManager.default.removeItem(at: url) }
     let recorder = try MovieRecorder(options: RecordingOptions(
         url: url, codec: codec, resolution: Resolution(width: 320, height: 240),
-        frameRate: FrameRate(numerator: 30, denominator: 1)
+        frameRate: FrameRate(numerator: 30, denominator: 1), outputSize: outputSize
     ))
     for index in 0..<6 {
         let sample = try testSample(index: index)
@@ -27,7 +27,10 @@ func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec) async throws {
     let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
     let format = try #require(try await track.load(.formatDescriptions).first)
     #expect(CMFormatDescriptionGetMediaSubType(format) == (codec == .h264 ? kCMVideoCodecType_H264 : kCMVideoCodecType_HEVC))
-    #expect(CMVideoFormatDescriptionGetDimensions(format).width == 320)
+    let expected = outputSize ?? Resolution(width: 320, height: 240)
+    #expect(result.resolution == expected)
+    #expect(CMVideoFormatDescriptionGetDimensions(format).width == expected.width)
+    #expect(CMVideoFormatDescriptionGetDimensions(format).height == expected.height)
     let reader = try AVAssetReader(asset: asset)
     let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -42,7 +45,15 @@ func recordsNativeBuffersWithCaptureTiming(codec: VideoCodec) async throws {
         brightness.append(pixels.withUnsafeBuffer { buffer in
             CVPixelBufferLockBaseAddress(buffer, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-            return CVPixelBufferGetBaseAddress(buffer)!.load(as: UInt8.self)
+            let base = CVPixelBufferGetBaseAddress(buffer)!
+            let stride = CVPixelBufferGetBytesPerRow(buffer)
+            func brightness(at y: Int) -> UInt8 {
+                base.load(fromByteOffset: y * stride + 4 * 4, as: UInt8.self)
+            }
+            // A crop loses these bands and aspect-fit adds black bars at this column.
+            #expect(brightness(at: 4) > 220)
+            #expect(brightness(at: expected.height - 5) < 10)
+            return brightness(at: expected.height / 2)
         })
     }
     #expect(reader.status == .completed)
@@ -92,6 +103,11 @@ private func testSample(index: Int) throws -> CMSampleBuffer {
         let base = try #require(CVPixelBufferGetBaseAddressOfPlane(pixels, plane))
         memset(base, plane == 0 ? Int32(32 + index * 20) : 128,
                CVPixelBufferGetBytesPerRowOfPlane(pixels, plane) * CVPixelBufferGetHeightOfPlane(pixels, plane))
+        if plane == 0 {
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(pixels, plane)
+            memset(base, 235, 16 * stride)
+            memset(base.advanced(by: (240 - 16) * stride), 16, 16 * stride)
+        }
     }
     CVPixelBufferUnlockBaseAddress(pixels, [])
     var description: CMVideoFormatDescription?

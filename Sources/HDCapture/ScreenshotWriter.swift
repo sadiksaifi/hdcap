@@ -14,7 +14,7 @@ public enum ScreenshotWriter {
     /// The capture engine has already applied rotation and mirroring to this frame.
     /// Core Image reads the YUV surface through Metal; PNG encoding is a one-shot export.
     public static func write(sampleBuffer: CMSampleBuffer, to destination: URL,
-                             overwrite: Bool = false) throws -> ScreenshotResult {
+                             overwrite: Bool = false, outputSize: Resolution? = nil) throws -> ScreenshotResult {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             throw CaptureError("invalid_frame", "The captured sample has no image buffer.")
         }
@@ -34,7 +34,13 @@ public enum ScreenshotWriter {
             .cacheIntermediates: false,
             .name: "hdcap screenshot",
         ])
-        let image = CIImage(cvPixelBuffer: pixelBuffer)
+        var image = CIImage(cvPixelBuffer: pixelBuffer)
+        if let outputSize {
+            let target = CGRect(x: 0, y: 0, width: outputSize.width, height: outputSize.height)
+            let scale = CGAffineTransform(scaleX: target.width / image.extent.width,
+                                          y: target.height / image.extent.height)
+            image = image.clampedToExtent().transformed(by: scale, highQualityDownsample: true).cropped(to: target)
+        }
         do {
             try context.writePNGRepresentation(of: image, to: temporary, format: .RGBA8,
                                                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
@@ -45,8 +51,7 @@ public enum ScreenshotWriter {
             }
             let bytes = try destination.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             return ScreenshotResult(path: destination.path,
-                                    width: CVPixelBufferGetWidth(pixelBuffer),
-                                    height: CVPixelBufferGetHeight(pixelBuffer), bytes: bytes)
+                                    width: Int(image.extent.width), height: Int(image.extent.height), bytes: bytes)
         } catch {
             throw CaptureError("screenshot_failed", "Could not write the PNG screenshot.",
                                details: ["path": destination.path, "reason": error.localizedDescription])

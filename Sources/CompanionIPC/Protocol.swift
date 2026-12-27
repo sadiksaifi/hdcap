@@ -38,7 +38,8 @@ public enum CompanionRequest: Codable, Sendable {
     case screenshot(job: ScreenshotJob)
     case quit
 
-    public static let capabilities = ["authorize", "view", "record", "screenshot", "quit"]
+    static let outputSizeCapability = "output-size"
+    public static let capabilities = ["authorize", "view", "record", "screenshot", "quit", outputSizeCapability]
 
     public var capability: String {
         switch self {

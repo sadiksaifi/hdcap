@@ -39,11 +39,17 @@ class CLIContract(unittest.TestCase):
             (["--resolution", "1280x720", "--fps", "nan"], "invalid_fps"),
             (["--resolution", "1280x720", "--fps", "60", "--rotate", "45"], "invalid_rotation"),
             (["--resolution", "1280x720", "--fps", "60", "--timeout", "0"], "invalid_timeout"),
+            (["--resolution", "1280x720", "--fps", "60", "--output-size", "0x600"], "invalid_output_size"),
             (["--resolution", "1280x720", "--fps", "60", "--device-id", "duplicate"], "invalid_arguments"),
         ]
         for extra, code in cases:
             with self.subTest(extra=extra):
                 self.assert_error(base + extra, code)
+
+    def test_recording_requires_even_output_dimensions(self):
+        self.assert_error(["record", "unused.mp4", "--device", "imaginary", "--json",
+                           "--resolution", "1280x720", "--fps", "60", "--output-size", "1023x600"],
+                          "invalid_output_size")
 
     def test_existing_output_is_protected_before_capture(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -82,7 +88,11 @@ class CLIContract(unittest.TestCase):
                     connection.settimeout(10)
                     with connection.makefile("rwb") as stream:
                         self.assertIn("hello", json.loads(stream.readline()))
-                        stream.write(b'{"welcome":{"protocolVersion":1,"companionVersion":"1.0.0","capabilities":["view","record","screenshot"]}}\n')
+                        capabilities = ["view", "record", "screenshot"]
+                        if "--output-size" in args:
+                            capabilities.append("output-size")
+                        welcome = {"protocolVersion": 1, "companionVersion": "1.0.0", "capabilities": capabilities}
+                        stream.write(json.dumps({"welcome": welcome}).encode() + b"\n")
                         stream.flush()
                         request_line = stream.readline()
                         self.assertTrue(request_line, "CLI disconnected before sending the capture request")
@@ -111,7 +121,11 @@ class CLIContract(unittest.TestCase):
                         args += ["--duration", "2"]
                     if command == "record":
                         args += ["--codec", "hevc", "--bitrate", "8000000"]
+                    if option == "--device-id":
+                        args += ["--output-size", "600x1024"]
                     job = self.companion_request(*args)[command]["job"]
+                    if option == "--device-id":
+                        self.assertEqual(job["capture"].pop("outputSize"), {"width": 600, "height": 1024})
                     self.assertEqual(job["capture"], {
                         field: "Selected capture device", "resolution": {"width": 1920, "height": 1080},
                         "frameRate": {"numerator": 60000, "denominator": 1001},
