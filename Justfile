@@ -15,7 +15,8 @@ dev:
 
 # Run tests without capture hardware.
 test: dev
-    swift test
+    # Avoid running multiple hardware encoders at once on the macOS CI runner.
+    swift test --no-parallel
     python3 Tests/cli.py .build/debug/hdcap
     python3 Tests/installer.py
     python3 Tests/upgrade.py .build/debug/hdcap
